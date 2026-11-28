@@ -80,7 +80,14 @@ export async function requireWorkspaceAccessBySlug(slug: string) {
   return data!;
 }
 
-type WorkspaceScopedTable = "expense" | "material" | "brand" | "unit" | "category" | "provider";
+type WorkspaceScopedTable =
+  | "expense"
+  | "material"
+  | "brand"
+  | "unit"
+  | "category"
+  | "provider"
+  | "stage";
 
 /**
  * Confirms the caller can access the workspace that owns this row. The row's

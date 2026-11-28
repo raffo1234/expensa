@@ -30,6 +30,8 @@ import Field from "./Field";
 import { useGlobalState } from "@/lib/globalState";
 import AddProviderModal from "./AddProviderModal";
 import CategoryManagerModal from "./CategoryManagerModal";
+import StageManagerModal from "./StageManagerModal";
+import GearButton from "./GearButton";
 import ExpenseItemsEditor, {
   createSuggestedCatalogItems,
   incompleteItemLines,
@@ -260,6 +262,17 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
         workspaceId={workspaceId}
         categories={categories}
         onUpdate={() => mutate(["categories", workspaceId])}
+      />,
+    );
+    setModalOpen(true);
+  };
+
+  const openStageManager = () => {
+    setModalContent(
+      <StageManagerModal
+        workspaceId={workspaceId}
+        stages={stages}
+        onUpdate={() => mutate(["stages", workspaceId])}
       />,
     );
     setModalOpen(true);
@@ -951,25 +964,7 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    onClick={openCategoryManager}
-                    aria-label="Gestionar categorías"
-                    className="flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-violet-400 hover:text-violet-500 transition-colors"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    >
-                      <circle cx="12" cy="12" r="3" />
-                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                    </svg>
-                  </button>
+                  <GearButton onClick={openCategoryManager} label="Gestionar categorías" />
                 </div>
               </Field>
               <Field label="Método de pago">
@@ -989,14 +984,17 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Etapa">
-                <select value={form.stage_id} onChange={set("stage_id")} className={SELECT_CLASS}>
-                  <option value="">Sin etapa</option>
-                  {stages.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-2">
+                  <select value={form.stage_id} onChange={set("stage_id")} className={SELECT_CLASS}>
+                    <option value="">Sin etapa</option>
+                    {stages.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <GearButton onClick={openStageManager} label="Gestionar etapas" />
+                </div>
               </Field>
               <Field label="Nivel">
                 <select value={form.level_id} onChange={set("level_id")} className={SELECT_CLASS}>

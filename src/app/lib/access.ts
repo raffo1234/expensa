@@ -87,7 +87,8 @@ type WorkspaceScopedTable =
   | "unit"
   | "category"
   | "provider"
-  | "stage";
+  | "stage"
+  | "attachment_kind";
 
 /**
  * Confirms the caller can access the workspace that owns this row. The row's

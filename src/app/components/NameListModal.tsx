@@ -4,20 +4,38 @@ import SubmitButton from "./SubmitButton";
 import { useState } from "react";
 import { useGlobalState } from "@/lib/globalState";
 import { INPUT_CLASS, SECONDARY_BUTTON_CLASS } from "@/constants";
-import { createStage, updateStage, deleteStage, type Stage } from "@/actions/stages";
 import Field from "./Field";
 
-export default function StageManagerModal({
-  workspaceId,
-  stages: initial,
+type Item = { id: string; name: string };
+type Result = { error?: string };
+
+/** Add, rename and delete named items (stages, document types...). */
+export default function NameListModal({
+  title,
+  noun,
+  placeholder,
+  items: initial,
+  fixed = [],
+  create,
+  rename,
+  remove,
   onUpdate,
 }: {
-  workspaceId: string;
-  stages: Stage[];
+  /** "Etapas" */
+  title: string;
+  /** "etapa", for "Agregar etapa" / "Editar etapa". */
+  noun: string;
+  placeholder: string;
+  items: Item[];
+  /** Built-in names, listed first and not editable. */
+  fixed?: string[];
+  create: (name: string) => Promise<Result & { item?: Item }>;
+  rename: (id: string, name: string) => Promise<Result>;
+  remove: (id: string) => Promise<Result>;
   onUpdate: () => void;
 }) {
   const { setModalOpen } = useGlobalState();
-  const [stages, setStages] = useState<Stage[]>(initial);
+  const [items, setItems] = useState<Item[]>(initial);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +57,13 @@ export default function StageManagerModal({
     setError(null);
     try {
       if (editingId) {
-        const result = await updateStage(editingId, name);
+        const result = await rename(editingId, name);
         if (result.error) return setError(result.error);
-        setStages((list) =>
-          list.map((s) => (s.id === editingId ? { ...s, name: name.trim() } : s)),
-        );
+        setItems((list) => list.map((s) => (s.id === editingId ? { ...s, name: name.trim() } : s)));
       } else {
-        const result = await createStage(workspaceId, name);
+        const result = await create(name);
         if (result.error) return setError(result.error);
-        setStages((list) => [...list, result.stage!]);
+        setItems((list) => [...list, result.item!]);
       }
       onUpdate();
       resetForm();
@@ -59,9 +75,9 @@ export default function StageManagerModal({
   const handleDelete = async (id: string) => {
     setDeletingId(id);
     try {
-      const result = await deleteStage(id);
+      const result = await remove(id);
       if (result.error) return setError(result.error);
-      setStages((list) => list.filter((s) => s.id !== id));
+      setItems((list) => list.filter((s) => s.id !== id));
       onUpdate();
       if (editingId === id) resetForm();
     } finally {
@@ -71,11 +87,22 @@ export default function StageManagerModal({
 
   return (
     <div className="space-y-5 p-1">
-      <h2 className="text-base font-book text-navy-900">Etapas</h2>
+      <h2 className="text-base font-book text-navy-900">{title}</h2>
 
-      {stages.length > 0 ? (
+      {items.length + fixed.length > 0 ? (
         <ul className="space-y-1.5 max-h-60 overflow-y-auto">
-          {stages.map((s) => (
+          {fixed.map((name) => (
+            <li
+              key={name}
+              className="flex items-center gap-3 rounded-lg border border-gray-100 px-3 py-2"
+            >
+              <span className="flex-1 text-sm text-gray-700 truncate">{name}</span>
+              <span className="rounded-full bg-navy-50 px-2 py-0.5 text-xs text-navy-500">
+                Fijo
+              </span>
+            </li>
+          ))}
+          {items.map((s) => (
             <li
               key={s.id}
               className="flex items-center gap-3 rounded-lg border border-gray-100 px-3 py-2 group hover:border-gray-200 transition"
@@ -104,17 +131,17 @@ export default function StageManagerModal({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-gray-400">No hay etapas.</p>
+        <p className="text-sm text-gray-400">No hay {title.toLowerCase()}.</p>
       )}
 
       <div className="border-t border-gray-100 pt-4 space-y-3">
         <p className="text-xs font-medium text-gray-500">
-          {editingId ? "Editar etapa" : "Nueva etapa"}
+          {editingId ? `Editar ${noun}` : `Agregar ${noun}`}
         </p>
         <Field label="Nombre *">
           <input
             type="text"
-            placeholder="Ej: Acabados"
+            placeholder={placeholder}
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {

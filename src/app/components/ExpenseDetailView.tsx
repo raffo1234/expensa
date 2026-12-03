@@ -7,11 +7,11 @@ import SectionTitle from "@/components/SectionTitle";
 import { Bone } from "@/components/Skeleton";
 import DeleteAttachmentButton from "@/components/DeleteAttachmentButton";
 import {
+  AttachmentKindLabel,
   AttachmentKindSelect,
   AttachmentKindsProvider,
   DocsNotice,
 } from "@/components/AttachmentKinds";
-import { ATTACHMENT_KIND_LABELS, type AttachmentKind } from "@/lib/expenseDocs";
 import AttachmentDropArea from "@/components/AttachmentDropArea";
 import GuideExemption from "@/components/GuideExemption";
 import { ICON_SIZE, PRIMARY_BUTTON_CLASS } from "@/constants";
@@ -24,7 +24,8 @@ type ExpenseAttachment = {
   id: string;
   file_name: string | null;
   storage_path: string;
-  kind: AttachmentKind;
+  /** Fixed key or custom type id. */
+  kind: string;
 };
 
 export type ExpenseDetail = {
@@ -51,7 +52,9 @@ export type ExpenseDetail = {
   guide_exempt_by_user: { email: string } | null;
   created_by_user: { id: string; email: string } | null;
   expense_attachment: ExpenseAttachment[];
-  workspace: { slug: string } | null;
+  workspace: { id: string; slug: string } | null;
+  /** The project's own document types. */
+  attachment_kinds: { id: string; name: string }[];
 };
 
 type Expense = ExpenseDetail;
@@ -77,15 +80,24 @@ export async function fetchExpenseDetail(
       guide_exempt_by_user:user!guide_exempt_by(email),
       created_by_user:user!created_by(id, email),
       expense_attachment(id, file_name, storage_path, kind),
-      workspace:workspace_id(slug)
+      workspace:workspace_id(id, slug)
     `,
     )
     .eq("id", expenseId);
   const { data, error } = await (
     workspaceId ? query.eq("workspace_id", workspaceId) : query
   ).maybeSingle();
-  if (error) throw error;
-  return data as unknown as Expense | null;
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const expense = data as unknown as Omit<Expense, "attachment_kinds">;
+  // Read apart and never fatal: the page must load even without these types.
+  // ponytail: one extra round trip; nest it in the select above if it shows.
+  const { data: kinds } = await supabase
+    .from("attachment_kind")
+    .select("id, name")
+    .eq("workspace_id", expense.workspace?.id ?? "")
+    .order("name");
+  return { ...expense, attachment_kinds: kinds ?? [] };
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -196,7 +208,9 @@ function FileTile({ attachment, readOnly }: { attachment: ExpenseAttachment; rea
       </a>
       {readOnly ? (
         // View only: the type as a label, no delete.
-        <p className="mt-2 text-xs text-navy-500">{ATTACHMENT_KIND_LABELS[attachment.kind]}</p>
+        <p className="mt-2 text-xs text-navy-500">
+          <AttachmentKindLabel attachmentId={attachment.id} />
+        </p>
       ) : (
         <>
           <div className="absolute top-2 right-2">
@@ -354,6 +368,8 @@ export default function ExpenseDetailView({
 
         <AttachmentKindsProvider
           initial={Object.fromEntries(attachments.map((a) => [a.id, a.kind]))}
+          workspaceId={expense.workspace?.id ?? ""}
+          initialCustom={expense.attachment_kinds}
         >
           <section>
             <SectionTitle>Adjuntos ({attachments.length})</SectionTitle>

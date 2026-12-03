@@ -7,7 +7,8 @@ import { useGlobalState } from "@/lib/globalState";
 import { mutate } from "swr";
 import AddProviderModal from "@/components/AddProviderModal";
 import CategoryManagerModal from "@/components/CategoryManagerModal";
-import StageManagerModal from "@/components/StageManagerModal";
+import NameListModal from "@/components/NameListModal";
+import { createStage, updateStage, deleteStage } from "@/actions/stages";
 import GearButton from "@/components/GearButton";
 import ExpenseItemsEditor, {
   incompleteItemLines,
@@ -279,9 +280,14 @@ export default function EditExpenseForm({
 
   const openStageManager = () => {
     setModalContent(
-      <StageManagerModal
-        workspaceId={workspaceId!}
-        stages={stages}
+      <NameListModal
+        title="Etapas"
+        noun="etapa"
+        placeholder="Ej: Acabados"
+        items={stages}
+        create={(name) => createStage(workspaceId!, name)}
+        rename={updateStage}
+        remove={deleteStage}
         onUpdate={() => mutate(["stages", workspaceId])}
       />,
     );

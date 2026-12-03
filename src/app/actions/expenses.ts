@@ -438,6 +438,19 @@ export async function abortMultipartUpload(token: string): Promise<void> {
   await r2.send(new AbortMultipartUploadCommand({ Bucket: BUCKET, Key: key, UploadId: uploadId }));
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A fixed type, or a custom type of the expense's own project. */
+async function isKindForExpense(kind: string | undefined, expenseId: string) {
+  if (isAttachmentKind(kind)) return true;
+  if (!kind || !UUID.test(kind)) return false;
+  const [custom, expense] = await Promise.all([
+    supabaseAdmin.from("attachment_kind").select("workspace_id").eq("id", kind).maybeSingle(),
+    supabaseAdmin.from("expense").select("workspace_id").eq("id", expenseId).maybeSingle(),
+  ]);
+  return !!custom.data && custom.data.workspace_id === expense.data?.workspace_id;
+}
+
 export async function registerAttachment(
   token: string,
   fileName: string,
@@ -460,7 +473,7 @@ export async function registerAttachment(
   const classified = await classifyAttachment(key, safeName);
   // A type picked by hand wins; the document's RUC/series/number are kept only
   // if the file really is that type.
-  const manual = isAttachmentKind(kind) ? kind : null;
+  const manual = (await isKindForExpense(kind, expenseId)) ? kind! : null;
 
   const { error } = await supabaseAdmin.from("expense_attachment").insert({
     expense_id: expenseId,
@@ -479,7 +492,6 @@ export async function setAttachmentKind(
   attachmentId: string,
   kind: string,
 ): Promise<{ error?: string }> {
-  if (!isAttachmentKind(kind)) return { error: "Tipo de adjunto no válido" };
   try {
     const { data: attachment, error: fetchError } = await supabaseAdmin
       .from("expense_attachment")
@@ -489,6 +501,9 @@ export async function setAttachmentKind(
     if (fetchError) throw new Error(fetchError.message);
     if (!attachment) throw new AccessError();
     await requireRowAccess("expense", attachment.expense_id);
+    if (!(await isKindForExpense(kind, attachment.expense_id))) {
+      return { error: "Tipo de adjunto no válido" };
+    }
 
     // Keep the guide's RUC/series/number when the file name carries them.
     const guide = kind === "guia_remision" ? parseGuideFileName(attachment.file_name) : null;

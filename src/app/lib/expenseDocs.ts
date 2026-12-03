@@ -20,6 +20,12 @@ export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
 export const isAttachmentKind = (v: unknown): v is AttachmentKind =>
   typeof v === "string" && (ATTACHMENT_KINDS as readonly string[]).includes(v);
 
+/** A fixed type's label, or the name of one of the project's own types (by id). */
+export const kindLabel = (kind: string, custom: { id: string; name: string }[] = []) =>
+  ATTACHMENT_KIND_LABELS[kind as AttachmentKind] ??
+  custom.find((c) => c.id === kind)?.name ??
+  "Otro";
+
 /**
  * SUNAT names electronic guides RUC-TIPO-SERIE-NUMERO, e.g.
  * 20360062857-09-EG07-5352.pdf (09 = remitente, 31 = transportista).

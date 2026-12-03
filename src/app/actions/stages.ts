@@ -9,7 +9,7 @@ export type Stage = { id: string; name: string; order: number; color: string | n
 export async function createStage(
   workspaceId: string,
   name: string,
-): Promise<{ stage?: Stage; error?: string }> {
+): Promise<{ item?: Stage; error?: string }> {
   await requireWorkspaceAccess(workspaceId);
   const { data: last } = await supabaseAdmin
     .from("stage")
@@ -24,7 +24,7 @@ export async function createStage(
     .select("id, name, order, color")
     .single();
   if (error) return { error: error.message };
-  return { stage: data };
+  return { item: data };
 }
 
 export async function updateStage(id: string, name: string): Promise<{ error?: string }> {

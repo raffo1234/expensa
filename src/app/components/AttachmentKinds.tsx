@@ -3,26 +3,35 @@
 import { useInvalidateExpenseLists } from "@/hooks/useInvalidateExpenseLists";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import useSWR from "swr";
 import toast from "react-hot-toast";
 import { SELECT_CLASS } from "@/constants";
 import { setAttachmentKind } from "@/actions/expenses";
+import { getAttachmentKinds, type CustomKind } from "@/actions/attachmentKinds";
 import {
   ATTACHMENT_KINDS,
   ATTACHMENT_KIND_LABELS,
   docsStatus,
-  type AttachmentKind,
+  isAttachmentKind,
+  kindLabel,
 } from "@/lib/expenseDocs";
+import { useGlobalState } from "@/lib/globalState";
 import DocsStatusBadge from "./DocsStatusBadge";
+import GearButton from "./GearButton";
+import AttachmentKindsModal, { attachmentKindsKey } from "./AttachmentKindsModal";
 
 // Optimistic attachment types for the expense detail: a change shows at once
 // (in the select AND in the documents notice), is saved in the background, and is
 // rolled back with an error message if saving fails. No waiting states.
 
-type Kinds = Record<string, AttachmentKind>;
+/** Fixed key or custom type id, by attachment id. */
+type Kinds = Record<string, string>;
 
 const KindsContext = createContext<{
   kinds: Kinds;
-  setKind: (id: string, kind: AttachmentKind) => void;
+  setKind: (id: string, kind: string) => void;
+  custom: CustomKind[];
+  workspaceId: string;
 } | null>(null);
 
 function useKinds() {
@@ -33,15 +42,26 @@ function useKinds() {
 
 export function AttachmentKindsProvider({
   initial,
+  workspaceId,
+  initialCustom,
   children,
 }: {
   /** Types as stored, by attachment id (from the server render). */
   initial: Kinds;
+  workspaceId: string;
+  /** The project's own types (from the server render). */
+  initialCustom: CustomKind[];
   children: ReactNode;
 }) {
   const router = useRouter();
   const invalidateLists = useInvalidateExpenseLists();
   const [kinds, setKinds] = useState(initial);
+  // Server data first; refetched only when the types modal changes them.
+  const { data: custom = initialCustom } = useSWR(
+    attachmentKindsKey(workspaceId),
+    ([, wid]: string[]) => getAttachmentKinds(wid),
+    { fallbackData: initialCustom, revalidateOnMount: false, revalidateOnFocus: false },
+  );
 
   // When the page refreshes from the server, its data is the source of truth.
   const serverKey = JSON.stringify(initial);
@@ -49,12 +69,12 @@ export function AttachmentKindsProvider({
     setKinds(JSON.parse(serverKey) as Kinds);
   }, [serverKey]);
 
-  const setKind = (id: string, kind: AttachmentKind) => {
+  const setKind = (id: string, kind: string) => {
     const previous = kinds[id];
     if (previous === kind) return;
 
     setKinds((k) => ({ ...k, [id]: kind })); // instant
-    toast.success(`Adjunto marcado como «${ATTACHMENT_KIND_LABELS[kind]}»`);
+    toast.success(`Adjunto marcado como «${kindLabel(kind, custom)}»`);
 
     setAttachmentKind(id, kind)
       .then(({ error }) => {
@@ -69,26 +89,61 @@ export function AttachmentKindsProvider({
       });
   };
 
-  return <KindsContext.Provider value={{ kinds, setKind }}>{children}</KindsContext.Provider>;
+  return (
+    <KindsContext.Provider value={{ kinds, setKind, custom, workspaceId }}>
+      {children}
+    </KindsContext.Provider>
+  );
 }
 
 /** What this file is (factura, guía de remisión...). Changes apply at once. */
 export function AttachmentKindSelect({ attachmentId }: { attachmentId: string }) {
-  const { kinds, setKind } = useKinds();
+  const { kinds, setKind, custom, workspaceId } = useKinds();
+  const router = useRouter();
+  const { setModalContent, setModalOpen } = useGlobalState();
+  const kind = kinds[attachmentId] ?? "otro";
+  const known = isAttachmentKind(kind) || custom.some((c) => c.id === kind);
   return (
-    <select
-      value={kinds[attachmentId] ?? "otro"}
-      onChange={(e) => setKind(attachmentId, e.target.value as AttachmentKind)}
-      aria-label="Tipo de adjunto"
-      className={SELECT_CLASS}
-    >
-      {ATTACHMENT_KINDS.map((k) => (
-        <option key={k} value={k}>
-          {ATTACHMENT_KIND_LABELS[k]}
-        </option>
-      ))}
-    </select>
+    <div className="flex items-center gap-2">
+      <select
+        value={known ? kind : "otro"}
+        onChange={(e) => setKind(attachmentId, e.target.value)}
+        aria-label="Tipo de adjunto"
+        className={SELECT_CLASS}
+      >
+        {ATTACHMENT_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {ATTACHMENT_KIND_LABELS[k]}
+          </option>
+        ))}
+        {custom.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <GearButton
+        label="Gestionar tipos de documento"
+        onClick={() => {
+          setModalContent(
+            // A deleted type turns its attachments into "Otro": refresh to show it.
+            <AttachmentKindsModal
+              workspaceId={workspaceId}
+              items={custom}
+              onUpdate={() => router.refresh()}
+            />,
+          );
+          setModalOpen(true);
+        }}
+      />
+    </div>
   );
+}
+
+/** The type as text, for view-only screens. */
+export function AttachmentKindLabel({ attachmentId }: { attachmentId: string }) {
+  const { kinds, custom } = useKinds();
+  return <>{kindLabel(kinds[attachmentId] ?? "otro", custom)}</>;
 }
 
 /** Spanish list: "A", "A y B", "A, B y C". */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, type AttachmentKind } from "@/lib/expenseDocs";
+import { ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS } from "@/lib/expenseDocs";
 import { useInvalidateExpenseLists } from "@/hooks/useInvalidateExpenseLists";
 import SubmitButton from "./SubmitButton";
 import { useState, useCallback, useRef, useEffect } from "react";
@@ -30,7 +30,10 @@ import Field from "./Field";
 import { useGlobalState } from "@/lib/globalState";
 import AddProviderModal from "./AddProviderModal";
 import CategoryManagerModal from "./CategoryManagerModal";
-import StageManagerModal from "./StageManagerModal";
+import NameListModal from "./NameListModal";
+import { createStage, updateStage, deleteStage } from "@/actions/stages";
+import { getAttachmentKinds, type CustomKind } from "@/actions/attachmentKinds";
+import AttachmentKindsModal, { attachmentKindsKey } from "./AttachmentKindsModal";
 import GearButton from "./GearButton";
 import ExpenseItemsEditor, {
   createSuggestedCatalogItems,
@@ -53,8 +56,8 @@ type FileItem = {
   id: string;
   file: File;
   preview?: string;
-  /** Attachment type picked by the user; "auto" = detected when saving. */
-  kind: AttachmentKind | "auto";
+  /** Attachment type picked by the user (fixed key or custom type id); "auto" = detected when saving. */
+  kind: string;
 };
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -150,6 +153,11 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
     fetchStages(wid),
   );
   const stages = stagesData ?? [];
+
+  const { data: customKinds = [] } = useSWR<CustomKind[]>(
+    workspaceId ? attachmentKindsKey(workspaceId) : null,
+    ([, wid]: string[]) => getAttachmentKinds(wid),
+  );
 
   const { data: levelsData } = useSWR(workspaceId ? ["levels", workspaceId] : null, ([, wid]) =>
     fetchLevels(wid),
@@ -269,12 +277,22 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
 
   const openStageManager = () => {
     setModalContent(
-      <StageManagerModal
-        workspaceId={workspaceId}
-        stages={stages}
+      <NameListModal
+        title="Etapas"
+        noun="etapa"
+        placeholder="Ej: Acabados"
+        items={stages}
+        create={(name) => createStage(workspaceId, name)}
+        rename={updateStage}
+        remove={deleteStage}
         onUpdate={() => mutate(["stages", workspaceId])}
       />,
     );
+    setModalOpen(true);
+  };
+
+  const openKindsManager = () => {
+    setModalContent(<AttachmentKindsModal workspaceId={workspaceId} items={customKinds} />);
     setModalOpen(true);
   };
 
@@ -1111,26 +1129,32 @@ export default function UploadExpensePage({ userId }: { userId: string }) {
                         </button>
                       )}
                     </div>
-                    <select
-                      value={fi.kind}
-                      onChange={(e) =>
-                        setFiles((prev) =>
-                          prev.map((x) =>
-                            x.id === fi.id ? { ...x, kind: e.target.value as FileItem["kind"] } : x,
-                          ),
-                        )
-                      }
-                      disabled={pct !== null}
-                      aria-label={`Tipo de ${fi.file.name}`}
-                      className={`${SELECT_CLASS} mt-2`}
-                    >
-                      <option value="auto">Detectar automáticamente</option>
-                      {ATTACHMENT_KINDS.map((k) => (
-                        <option key={k} value={k}>
-                          {ATTACHMENT_KIND_LABELS[k]}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="mt-2 flex items-center gap-2">
+                      <select
+                        value={fi.kind}
+                        onChange={(e) =>
+                          setFiles((prev) =>
+                            prev.map((x) => (x.id === fi.id ? { ...x, kind: e.target.value } : x)),
+                          )
+                        }
+                        disabled={pct !== null}
+                        aria-label={`Tipo de ${fi.file.name}`}
+                        className={SELECT_CLASS}
+                      >
+                        <option value="auto">Detectar automáticamente</option>
+                        {ATTACHMENT_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {ATTACHMENT_KIND_LABELS[k]}
+                          </option>
+                        ))}
+                        {customKinds.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.name}
+                          </option>
+                        ))}
+                      </select>
+                      <GearButton onClick={openKindsManager} label="Gestionar tipos de documento" />
+                    </div>
                   </div>
                 );
               })}
